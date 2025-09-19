@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CFO Helper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .slider-thumb::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; background: #2563eb; cursor: pointer; border-radius: 50%; border: none; }
+        .slider-thumb::-moz-range-thumb { width: 20px; height: 20px; background: #2563eb; cursor: pointer; border-radius: 50%; border: none; }
+        .App { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script type="text/javascript">
+(function() {
+  "use strict";
+  const { useState, useEffect, useRef } = React;
+  const formatCurrency = (value) => {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(value);
+  };
+  const App = () => {
+    const [view, setView] = useState("landing");
+    const [loading, setLoading] = useState(false);
+    const [isGeneratingInsights, setIsGeneratingInsights] = useState(false);
+    const [isJsPdfLoaded, setIsJsPdfLoaded] = useState(false);
+    const [chartKey, setChartKey] = useState(0);
+    const [cash, setCash] = useState(1e5);
+    const [revenue, setRevenue] = useState(15e3);
+    const [expenses, setExpenses] = useState(1e4);
+    const [confidence, setConfidence] = useState(0);
+    const [runwayMonths, setRunwayMonths] = useState(0);
+    const [aiSummary, setAiSummary] = useState("");
+    const dashboardChartRef = useRef(null);
+    const landingChartRef = useRef(null);
+    const dashboardChartInstance = useRef(null);
+    const landingChartInstance = useRef(null);
+    useEffect(() => {
+      const script = document.createElement("script");
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+      script.onload = () => {
+        setIsJsPdfLoaded(true);
+      };
+      document.body.appendChild(script);
+      return () => {
+        document.body.removeChild(script);
+      };
+    }, []);
+    useEffect(() => {
+      if (view === "dashboard" && dashboardChartRef.current) {
+        const validCash = isNaN(parseInt(cash)) ? 0 : parseInt(cash);
+        const validRevenue = isNaN(parseInt(revenue)) ? 0 : parseInt(revenue);
+        const validExpenses = isNaN(parseInt(expenses)) ? 0 : parseInt(expenses);
+        if (dashboardChartInstance.current) {
+          dashboardChartInstance.current.destroy();
+          dashboardChartInstance.current = null;
+        }
+        const dataPoints = 24;
+        let cashBalance = validCash;
+        const cashFlowData = [cashBalance];
+        const labels = ["Month 0"];
+        let months = 0;
+        const netChange = validRevenue - validExpenses;
+        for (let i = 1; i <= dataPoints; i++) {
+          cashBalance += netChange;
+          cashFlowData.push(cashBalance);
+          labels.push(`Month ${i}`);
+          if (cashBalance > 0) {
+            months = i;
+          }
+        }
+        const calculatedConfidence = Math.min(100, months / dataPoints * 100);
+        setConfidence(calculatedConfidence);
+        setRunwayMonths(months);
+        const ctx = dashboardChartRef.current.getContext("2d");
+        dashboardChartInstance.current = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [{
+              label: "Cash Balance",
+              data: cashFlowData,
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37, 99, 235, 0.2)",
+              tension: 0.4,
+              fill: true
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (context) => formatCurrency(context.parsed.y)
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: false,
+                title: { display: true, text: "Cash Balance" },
+                ticks: { callback: (value) => formatCurrency(value) }
+              },
+              x: {
+                title: { display: true, text: "Months" }
+              }
+            }
+          }
+        });
+      }
+    }, [view, cash, revenue, expenses, chartKey]);
+    useEffect(() => {
+      if (view === "landing" && landingChartRef.current) {
+        if (landingChartInstance.current) {
+          landingChartInstance.current.destroy();
+          landingChartInstance.current = null;
+        }
+        const dataPoints = 24;
+        let cashBalance = 1e5;
+        const monthlyRevenue = 15e3;
+        const monthlyExpenses = parseInt(expenses);
+        const cashFlowData = [cashBalance];
+        const labels = ["Month 0"];
+        const netChange = monthlyRevenue - monthlyExpenses;
+        for (let i = 1; i <= dataPoints; i++) {
+          cashBalance += netChange;
+          cashFlowData.push(cashBalance);
+          labels.push(`Month ${i}`);
+        }
+        const ctx = landingChartRef.current.getContext("2d");
+        landingChartInstance.current = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [{
+              label: "Cash Balance",
+              data: cashFlowData,
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37, 99, 235, 0.2)",
+              tension: 0.4,
+              fill: true
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (context) => formatCurrency(context.parsed.y)
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: false,
+                title: { display: true, text: "Cash Balance" },
+                ticks: { callback: (value) => formatCurrency(value) }
+              },
+              x: {
+                title: { display: true, text: "Months" }
+              }
+            }
+          }
+        });
+      }
+    }, [view, expenses]);
+    const handleQuickAdjust = (setter, currentValue, adjustment) => {
+      const newValue = Math.max(0, currentValue + adjustment);
+      setter(newValue);
+    };
+    const handleRefresh = () => {
+      setChartKey((prevKey) => prevKey + 1);
+    };
+    const generateReport = async () => {
+      setLoading(true);
+      if (isJsPdfLoaded && window.jspdf && window.jspdf.jsPDF) {
+        const doc = new window.jspdf.jsPDF();
+        const formatNumberForPdf = (value) => {
+          return new Intl.NumberFormat("en-IN").format(value);
+        };
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(24);
+        doc.setTextColor(37, 99, 235);
+        doc.text("CFO Helper Financial Report", 10, 20);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(107, 114, 128);
+        doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 10, 30);
+        doc.text(`Team: Brainy Bunch`, 10, 37);
+        doc.setFillColor(243, 244, 246);
+        doc.rect(5, 45, 200, 45, "F");
+        doc.setFontSize(16);
+        doc.setTextColor(31, 41, 55);
+        doc.text("Financial Summary", 10, 55);
+        doc.setFontSize(12);
+        doc.text(`Starting Cash: ${formatNumberForPdf(cash)}`, 15, 65);
+        doc.text(`Monthly Revenue: ${formatNumberForPdf(revenue)}`, 15, 72);
+        doc.text(`Monthly Expenses: ${formatNumberForPdf(expenses)}`, 15, 79);
+        doc.setFillColor(243, 244, 246);
+        doc.rect(5, 95, 200, 35, "F");
+        doc.setFontSize(16);
+        doc.setTextColor(31, 41, 55);
+        doc.text("Projected Outcomes", 10, 105);
+        doc.setFontSize(12);
+        doc.text(`Runway Confidence Score: ${confidence.toFixed(1)}%`, 15, 115);
+        doc.text(`Projected Runway: ${runwayMonths} months`, 15, 122);
+        if (aiSummary) {
+          doc.addPage();
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(16);
+          doc.setTextColor(31, 41, 55);
+          doc.text("AI Insights", 10, 20);
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(12);
+          doc.setTextColor(55, 65, 81);
+          const aiTextLines = doc.splitTextToSize(aiSummary, 180);
+          doc.text(aiTextLines, 15, 30);
+        }
+        doc.save("CFO-Helper-Report.pdf");
+      } else {
+        console.error("jsPDF library not loaded.");
+      }
+      setLoading(false);
+    };
+    const getAiInsights = async () => {
+      setIsGeneratingInsights(true);
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+      const prompt = `Act as a financial co-pilot for a small team. Given the following financial data, provide a concise, single-paragraph summary of the key findings. Offer actionable advice for improving financial health.
+
+        Financial Data:
+        - Starting Cash: \u{20B9}${cash}
+        - Monthly Revenue: \u{20B9}${revenue}
+        - Monthly Expenses: \u{20B9}${expenses}
+        - Runway: ${runwayMonths} months
+        - Confidence Score: ${confidence.toFixed(0)}%
+        
+        Summary and Advice:
+        `;
+      try {
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          systemInstruction: {
+            parts: [{ text: "You are a world-class financial analyst and co-pilot. Your advice is concise, professional, and actionable." }]
+          }
+        };
+        const response = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          const errorBody = await response.text();
+          throw new Error(`API call failed with status ${response.status}: ${errorBody}`);
+        }
+        const result = await response.json();
+        const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "Failed to generate insights. Please try again.";
+        setAiSummary(generatedText);
+      } catch (error) {
+        console.error("Error generating AI summary:", error);
+        setAiSummary("An error occurred while generating insights. Please try again.");
+      } finally {
+        setIsGeneratingInsights(false);
+      }
+    };
+    const LandingPage = () => /* @__PURE__ */ React.createElement("div", {
+      className: "flex flex-col items-center justify-center p-8 text-center min-h-screen bg-gray-50"
+    }, /* @__PURE__ */ React.createElement("header", {
+      className: "max-w-4xl mx-auto"
+    }, /* @__PURE__ */ React.createElement("h1", {
+      className: "text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 mb-2"
+    }, "CFO Helper"), /* @__PURE__ */ React.createElement("p", {
+      className: "text-2xl font-semibold italic text-gray-800 mb-8"
+    }, "\u201CYour Finance Co-Pilot\u201D"), /* @__PURE__ */ React.createElement("div", {
+      className: "flex justify-center gap-4"
+    }, /* @__PURE__ */ React.createElement("button", {
+      onClick: () => setView("dashboard"),
+      className: "px-8 py-4 text-lg font-semibold text-white bg-blue-600 rounded-xl shadow-lg hover:bg-blue-700 transition-colors"
+    }, "Try Demo"))), /* @__PURE__ */ React.createElement("section", {
+      className: "mt-20 max-w-5xl w-full"
+    }, /* @__PURE__ */ React.createElement("h2", {
+      className: "text-3xl font-bold text-gray-800 mb-4"
+    }, "Struggle vs. Solution"), /* @__PURE__ */ React.createElement("div", {
+      className: "grid md:grid-cols-2 gap-8 items-center text-left"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "bg-red-50 p-6 rounded-2xl shadow-inner"
+    }, /* @__PURE__ */ React.createElement("h3", {
+      className: "font-semibold text-red-600 mb-2"
+    }, "The Struggle"), /* @__PURE__ */ React.createElement("ul", {
+      className: "list-disc list-inside space-y-2 text-gray-600"
+    }, /* @__PURE__ */ React.createElement("li", null, "Financial decisions feel like blind guesses."), /* @__PURE__ */ React.createElement("li", null, "Data is scattered and hard to use."), /* @__PURE__ */ React.createElement("li", null, "Overspend and burn out, or underspend and miss growth."))), /* @__PURE__ */ React.createElement("div", {
+      className: "bg-green-50 p-6 rounded-2xl shadow-inner"
+    }, /* @__PURE__ */ React.createElement("h3", {
+      className: "font-semibold text-green-600 mb-2"
+    }, "The Solution"), /* @__PURE__ */ React.createElement("ul", {
+      className: "list-disc list-inside space-y-2 text-gray-600"
+    }, /* @__PURE__ */ React.createElement("li", null, "Interactive, scenario-based simulations."), /* @__PURE__ */ React.createElement("li", null, "A unique \"Runway Confidence Meter.\""), /* @__PURE__ */ React.createElement("li", null, "Investor-ready reports and insights."))))), /* @__PURE__ */ React.createElement("section", {
+      className: "mt-20 max-w-5xl w-full"
+    }, /* @__PURE__ */ React.createElement("h2", {
+      className: "text-3xl font-bold text-gray-800 mb-8"
+    }, "Interactive Demo"), /* @__PURE__ */ React.createElement("div", {
+      className: "bg-white rounded-2xl shadow-xl p-8 flex flex-col items-center"
+    }, /* @__PURE__ */ React.createElement("h3", {
+      className: "text-2xl font-semibold mb-4 text-gray-800"
+    }, "See Your Runway Change"), /* @__PURE__ */ React.createElement("div", {
+      className: "w-full"
+    }, /* @__PURE__ */ React.createElement("label", {
+      className: "block text-left text-sm font-medium text-gray-700 mb-2"
+    }, "Monthly Expenses: ", /* @__PURE__ */ React.createElement("span", {
+      className: "font-bold text-blue-600"
+    }, formatCurrency(expenses))), /* @__PURE__ */ React.createElement("input", {
+      type: "range",
+      min: "5000",
+      max: "30000",
+      value: expenses,
+      onChange: (e) => setExpenses(parseInt(e.target.value)),
+      className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+    })), /* @__PURE__ */ React.createElement("div", {
+      className: "w-full mt-6 h-64"
+    }, /* @__PURE__ */ React.createElement("canvas", {
+      ref: landingChartRef
+    })))), /* @__PURE__ */ React.createElement("footer", {
+      className: "mt-20 text-gray-500"
+    }, /* @__PURE__ */ React.createElement("p", null, "\xA9 2025 CFO Helper. All rights reserved.")));
+    const Dashboard = () => /* @__PURE__ */ React.createElement("div", {
+      className: "bg-gray-100 min-h-screen p-4 sm:p-8 flex items-center justify-center"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "bg-white rounded-2xl shadow-xl max-w-7xl w-full p-6 sm:p-8 grid lg:grid-cols-3 gap-8"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "lg:col-span-2 space-y-8"
+    }, /* @__PURE__ */ React.createElement("header", {
+      className: "flex items-center justify-between"
+    }, /* @__PURE__ */ React.createElement("h1", {
+      className: "text-3xl font-bold text-gray-800"
+    }, "Dashboard"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => setView("landing"),
+      className: "text-sm text-gray-500 hover:text-gray-900 transition-colors"
+    }, /* @__PURE__ */ React.createElement("span", {
+      "aria-hidden": "true"
+    }, "\u2190"), " Back to Landing")), /* @__PURE__ */ React.createElement("div", {
+      className: "grid md:grid-cols-2 gap-6"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "bg-gray-50 rounded-xl p-6 shadow-inner"
+    }, /* @__PURE__ */ React.createElement("h2", {
+      className: "text-xl font-semibold text-gray-800 mb-4"
+    }, "Runway Confidence Meter"), /* @__PURE__ */ React.createElement("div", {
+      className: "flex flex-col items-center justify-center py-4"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "relative w-40 h-40"
+    }, /* @__PURE__ */ React.createElement("svg", {
+      viewBox: "0 0 100 100",
+      className: "w-full h-full transform -rotate-90"
+    }, /* @__PURE__ */ React.createElement("circle", {
+      cx: "50",
+      cy: "50",
+      r: "45",
+      className: "stroke-gray-200 fill-none",
+      strokeWidth: "10"
+    }), /* @__PURE__ */ React.createElement("circle", {
+      cx: "50",
+      cy: "50",
+      r: "45",
+      className: "fill-none transition-all duration-500",
+      strokeWidth: "10",
+      strokeLinecap: "round",
+      style: {
+        stroke: confidence > 66 ? "#22c55e" : confidence > 33 ? "#f97316" : "#ef4444",
+        strokeDasharray: "282.7",
+        strokeDashoffset: 282.7 - confidence / 100 * 282.7
+      }
+    })), /* @__PURE__ */ React.createElement("div", {
+      className: "absolute inset-0 flex items-center justify-center"
+    }, /* @__PURE__ */ React.createElement("span", {
+      className: "text-3xl font-bold text-gray-800"
+    }, confidence.toFixed(0), /* @__PURE__ */ React.createElement("span", {
+      className: "text-lg"
+    }, "%"))), /* @__PURE__ */ React.createElement("p", {
+      className: "mt-4 text-center text-sm text-gray-600"
+    }, "Your projected runway is approximately ", /* @__PURE__ */ React.createElement("span", {
+      className: "font-bold text-gray-900"
+    }, runwayMonths), " months.")), /* @__PURE__ */ React.createElement("div", {
+      className: "bg-gray-50 rounded-xl p-6 shadow-inner flex flex-col"
+    }, /* @__PURE__ */ React.createElement("div", {
+      className: "flex justify-between items-center mb-4"
+    }, /* @__PURE__ */ React.createElement("h2", {
+      className: "text-xl font-semibold text-gray-800"
+    }, "Cash Flow Projection"), /* @__PURE__ */ React.createElement("button", {
+      onClick: handleRefresh,
+      className: "text-sm text-blue-600 hover:text-blue-800 transition-colors"
+    }, "Refresh")), /* @__PURE__ */ React.createElement("div", {
+      className: "flex-1 h-64"
+    }, /* @__PURE__ */ React.createElement("canvas", {
+      ref: dashboardChartRef
+    })))), /* @__PURE__ */ React.createElement("div", {
+      className: "bg-gray-50 rounded-xl p-6 shadow-inner"
+    }, /* @__PURE__ */ React.createElement("h2", {
+      className: "text-xl font-semibold text-gray-800 mb-4"
+    }, "Scenario Simulator"), /* @__PURE__ */ React.createElement("div", {
+      className: "grid md:grid-cols-3 gap-6"
+    }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", {
+      className: "block text-sm font-medium text-gray-700"
+    }, "Starting Cash"), /* @__PURE__ */ React.createElement("input", {
+      type: "range",
+      min: "0",
+      max: "500000",
+      value: cash,
+      onChange: (e) => setCash(parseInt(e.target.value)),
+      className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-1"
+    }), /* @__PURE__ */ React.createElement("input", {
+      type: "number",
+      value: cash,
+      onChange: (e) => setCash(isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value)),
+      className: "w-full p-2 text-sm rounded-lg border border-gray-300 shadow-sm mt-2"
+    }), /* @__PURE__ */ React.createElement("div", {
+      className: "flex flex-wrap gap-2 mt-2"
+    }, /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, 100),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B9100"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, -100),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\u20B9100"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, 1e3),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B91,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, -1e3),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\u20B91,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, 1e4),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B910,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, -1e4),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\u20B910,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, 1e5),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B91,00,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setCash, cash, -1e5),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\u20B91,00,000")), /* @__PURE__ */ React.createElement("div", {
+      className: "text-sm text-gray-600 mt-1"
+    }, formatCurrency(cash))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", {
+      className: "block text-sm font-medium text-gray-700"
+    }, "Monthly Revenue"), /* @__PURE__ */ React.createElement("input", {
+      type: "range",
+      min: "0",
+      max: "50000",
+      value: revenue,
+      onChange: (e) => setRevenue(parseInt(e.target.value)),
+      className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-1"
+    }), /* @__PURE__ */ React.createElement("input", {
+      type: "number",
+      value: revenue,
+      onChange: (e) => setRevenue(isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value)),
+      className: "w-full p-2 text-sm rounded-lg border border-gray-300 shadow-sm mt-2"
+    }), /* @__PURE__ */ React.createElement("div", {
+      className: "flex flex-wrap gap-2 mt-2"
+    }, /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setRevenue, revenue, 100),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B9100"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setRevenue, revenue, -100),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\u20B9100"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setRevenue, revenue, 1e3),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "+\u20B91,000"), /* @__PURE__ */ React.createElement("button", {
+      onClick: () => handleQuickAdjust(setRevenue, revenue, -1e3),
+      className: "bg-gray-200 text-gray-600 px-3 py-1 rounded-full text-xs hover:bg-gray-300 transition-colors"
+    }, "-\
